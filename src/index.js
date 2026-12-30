@@ -18,6 +18,7 @@ const PAGE = `<!DOCTYPE html>
   <input id="job" type="url" placeholder="Job post link (optional)" style="width:100%;box-sizing:border-box;padding:10px;margin-top:8px;font-size:16px">
   <div id="result"></div>
   <textarea id="answers" placeholder="Answer the questions above, then click Generate again" style="display:none;margin-top:8px"></textarea>
+  <input id="code" type="password" placeholder="Access code" style="width:100%;box-sizing:border-box;padding:10px;margin-top:8px;font-size:16px">
   <button id="btn">Generate</button>
 <script>
   const btn = document.getElementById("btn");
@@ -33,7 +34,7 @@ const PAGE = `<!DOCTYPE html>
     btn.disabled = true;
     result.textContent = "Working...";
     try {
-      const res = await fetch("/generate", { method: "POST", body: JSON.stringify({ bio: bio, job: document.getElementById("job").value.trim(), questions: asked, answers: asked ? (answers.value.trim() || "Nothing to add.") : "" }) });
+      const res = await fetch("/generate", { method: "POST", headers: { "x-code": encodeURIComponent(document.getElementById("code").value) }, body: JSON.stringify({ bio: bio, job: document.getElementById("job").value.trim(), questions: asked, answers: asked ? (answers.value.trim() || "Nothing to add.") : "" }) });
       const text = await res.text();
       result.textContent = text;
       if (res.headers.get("x-type") === "questions") {
@@ -108,7 +109,13 @@ export default {
       return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
     }
 
-    const input = await request.json();
+    if (!env.ACCESS_CODE || request.headers.get("x-code") !== encodeURIComponent(env.ACCESS_CODE)) {
+      return new Response("Wrong access code.", { status: 401 });
+    }
+    const raw = await request.text();
+    if (raw.length > 8000) return new Response("Input is too long.", { status: 413 });
+    let input;
+    try { input = JSON.parse(raw); } catch (e) { return new Response("Bad request.", { status: 400 }); }
     const bio = redact(String(input.bio || "").slice(0, 3000));
     const job = String(input.job || "").slice(0, 500);
     const messages = [
